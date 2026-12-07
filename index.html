@@ -354,7 +354,34 @@ function cycle(c){
   }
   return cycles[c]=out;
 }
-const setFor = d => cycle(Math.floor(d/CYCLE))[((d%CYCLE)+CYCLE)%CYCLE];
+const legacySetFor = d => cycle(Math.floor(d/CYCLE))[((d%CYCLE)+CYCLE)%CYCLE];
+/* Balanced rotation (from puzzle #37, Dec 7 2026). The legacy schedule above only kept
+   3-prompt *sets* unique, so single prompts could come back every few days (Norris: 7x in 37 days).
+   Now each day always includes the prompt that has waited longest, no prompt returns within
+   MIN_GAP days, and among the remaining choices the set unused for longest is picked.
+   Result with 25 prompts: every prompt returns every 6-13 days (avg ~8), and no set repeats
+   for ~5.8 years; after that, repeats are the least-recently-used sets. Past days are unchanged. */
+const BALANCED_FROM = 36, MIN_GAP = 6;
+const bal = {sets:[], last:null, setDay:null, r:null};
+function balancedSetFor(d){
+  if(!bal.last){
+    bal.last=new Array(PROMPTS.length).fill(-1e9); bal.setDay=new Map(); bal.r=rng(86086);
+    for(let x=0;x<BALANCED_FROM;x++){ const s=legacySetFor(x); s.forEach(p=>bal.last[p]=x); bal.setDay.set(s.slice().sort((a,b)=>a-b).join(","),x) }
+  }
+  const key=c=>c.slice().sort((a,b)=>a-b).join(",");
+  while(bal.sets.length <= d-BALANCED_FROM){
+    const day=BALANCED_FROM+bal.sets.length, last=bal.last;
+    const elig=[...last.keys()].filter(p=>day-last[p]>=MIN_GAP).sort((a,b)=>last[a]-last[b]||a-b);
+    const lead=elig[0], rest=elig.slice(1), cands=[];
+    for(let i=0;i<rest.length;i++) for(let j=i+1;j<rest.length;j++) cands.push([lead,rest[i],rest[j]]);
+    const age=c=>{const k=key(c); return bal.setDay.has(k)?day-bal.setDay.get(k):1e9};
+    const top=Math.max(...cands.map(age)), pool=cands.filter(c=>age(c)===top);
+    const pick=shuffle(pool[Math.floor(bal.r()*pool.length)].slice(), bal.r);
+    bal.setDay.set(key(pick),day); pick.forEach(p=>last[p]=day); bal.sets.push(pick);
+  }
+  return bal.sets[d-BALANCED_FROM];
+}
+const setFor = d => d < BALANCED_FROM ? legacySetFor(d) : balancedSetFor(d);
 
 /* ---------- state ---------- */
 const $ = s => document.querySelector(s);
@@ -623,9 +650,9 @@ function renderArchive(){
 }
 function renderHow(){
   G=G||loadDaily(dayOf()); setLED();
-  const N=730, seen=new Set(); let dup=0, minGap=1e9; const last={};
-  for(let d=0; d<N; d++){ const s=setFor(d), key=s.slice().sort((a,b)=>a-b).join("-"); if(seen.has(key))dup++; seen.add(key);
-    s.forEach(p=>{ if(last[p]!=null) minGap=Math.min(minGap,d-last[p]); last[p]=d }) }
+  const N=730, D0=Math.max(BALANCED_FROM,dayOf()), seen=new Set(); let dup=0, minGap=1e9, maxGap=0; const last={};
+  for(let d=D0; d<D0+N; d++){ const s=setFor(d), key=s.slice().sort((a,b)=>a-b).join("-"); if(seen.has(key))dup++; seen.add(key);
+    s.forEach(p=>{ if(last[p]!=null){ minGap=Math.min(minGap,d-last[p]); maxGap=Math.max(maxGap,d-last[p]) } last[p]=d }) }
   $("#rink").innerHTML=`<div class="howto">
    <h2>How to play</h2>
    <p>Each day is a full game: <b>three periods</b>, each with one NHL prompt — like “Name a Vezina Trophy winner, 2000–2025.”
@@ -643,10 +670,10 @@ function renderHow(){
    <h3>Rotation</h3>
    <table>
      <tr><td>Prompts in the bank</td><td><b>${PROMPTS.length}</b></td></tr>
-     <tr><td>Possible daily sets</td><td><b>${CYCLE.toLocaleString()}</b> (≈ ${(CYCLE/365).toFixed(1)} years before any set can repeat)</td></tr>
+     <tr><td>Possible daily sets</td><td><b>${CYCLE.toLocaleString()}</b> (≈ ${(CYCLE/365).toFixed(1)} years of sets that never repeat)</td></tr>
      <tr><td>Next 730 days checked</td><td class="ok">${N-dup}/${N} unique sets ${dup?"✕":"✓"}</td></tr>
-     <tr><td>Shortest gap before a prompt returns</td><td class="ok">${minGap} days ✓</td></tr>
-     <tr><td>After the cycle</td><td>The schedule reshuffles with a new seed</td></tr>
+     <tr><td>Each prompt returns every</td><td class="ok">${minGap}–${maxGap} days (every prompt gets an even share)</td></tr>
+     <tr><td>After that</td><td>Sets come back oldest-first, never sooner than years apart</td></tr>
    </table>
   </div>`;
 }

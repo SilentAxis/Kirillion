@@ -11,7 +11,7 @@
 - Answers you don't find are never shown.
 
 ## Rotation
-25 curated prompts, 3 per day, give 2,300 unique daily sets (about 6.3 years) before any set repeats. Every player gets the same set on the same date, and no server is needed. After a full cycle the schedule reshuffles.
+25 curated prompts, 3 per day. Each day includes the prompt that has waited longest, and no prompt comes back within 6 days, so every prompt returns every 6–13 days (about 8 on average) and they all get an even share. The 3-prompt sets never repeat for about 5.8 years; after that, the sets unused for longest come back first. Every player gets the same set on the same date, and no server is needed. With 25 prompts, a single prompt has to return roughly every 8 days; add prompts to space them out further. (Days before Dec 7, 2026 keep their original sets, so the archive is unchanged.)
 
 ## Run it
 It's static: open `index.html` or host the folder anywhere (GitHub Pages works). `index.html` and `questions.js` must sit side by side.
